@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dynamic Island</title>
+<style>
+  :root {
+    --bg: #000;
+    --text: #f5f5f7;
+    --muted: #8e8e93;
+    --faint: #3a3a3c;
+    --chip: #1c1c1e;
+    --accent: #ffffff;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --blue: #0a84ff;
+    --discord: #5865f2;
+    --red: #ff453a;
+    --spring: cubic-bezier(0.32, 1.28, 0.52, 1);
+    --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent; overflow: hidden;
+    width: 100%; height: 100%;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    user-select: none; -webkit-user-select: none; cursor: default;
+  }
+  .emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; line-height: 1; }
+
+  /* ───────────── The island ───────────── */
+  #island {
+    position: absolute; top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 190px; height: 36px; border-radius: 18px;
+    background: var(--bg); overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 6px 22px rgba(0,0,0,0.35);
+    transition: width .48s var(--spring), height .48s var(--spring), border-radius .48s var(--spring);
+  }
+  #island.wide     { width: 250px; }
+  #island.notify   { width: 360px; height: 68px; border-radius: 26px; }
+  #island.expanded { width: 400px; height: var(--expanded-h, 214px); border-radius: 32px; }
+
+  .layer {
+    position: absolute; inset: 0;
+    opacity: 0; pointer-events: none; filter: blur(4px); transform: scale(.96);
+    transition: opacity .18s var(--ease), filter .25s var(--ease), transform .35s var(--spring);
+  }
+  .layer.show { opacity: 1; pointer-events: auto; filter: none; transform: none; transition-delay: .08s; }
+
+  /* ───────────── Compact ───────────── */
+  #compact { display: flex; align-items: center; justify-content: space-between; padding: 0 9px; }
+  .slot { display: flex; align-items: center; gap: 7px; min-width: 22px; height: 100%; }
+  .mini-art { width: 22px; height: 22px; border-radius: 6px; background: var(--faint) center/cover; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0; }
+  .dot.discord { background: var(--discord); box-shadow: 0 0 8px var(--discord); }
+  .mini-label { font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .mini-label.timer { color: var(--orange); }
+  .mini-temp { font-size: 13px; font-weight: 600; }
+  .mini-emoji { font-size: 15px; }
+
+  .bars { display: flex; align-items: center; gap: 2.5px; height: 16px; }
+  .bars span {
+    width: 3px; height: 100%; border-radius: 2px; background: var(--accent);
+    transform-origin: center; transform: scaleY(.3);
+    animation: bounce 1s ease-in-out infinite;
+  }
+  .bars span:nth-child(2) { animation-delay: -.4s; animation-duration: .8s; }
+  .bars span:nth-child(3) { animation-delay: -.2s; animation-duration: 1.1s; }
+  .bars span:nth-child(4) { animation-delay: -.6s; animation-duration: .9s; }
+  .bars.paused span { animation-play-state: paused; transform: scaleY(.3); }
+  @keyframes bounce { 0%,100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+
+  .ring { width: 20px; height: 20px; transform: rotate(-90deg); flex-shrink: 0; }
+  .ring circle { fill: none; stroke-width: 3; }
+  .ring .bg { stroke: #3a2a10; }
+  .ring .fg { stroke: var(--orange); stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+  .ring.break .bg { stroke: #0f2a1a; }
+  .ring.break .fg { stroke: var(--green); }
+
+  .avatars { display: flex; }
+  .avatars img, .avatars .ph {
+    width: 20px; height: 20px; border-radius: 50%;
+    margin-left: -6px; border: 2px solid #000; background: var(--faint);
+    transition: box-shadow .15s;
+  }
+  .avatars :first-child { margin-left: 0; }
+  .avatars .speaking { box-shadow: 0 0 0 2px var(--green); }
+
+  /* ───────────── Expanded ───────────── */
+  #expanded { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .row-top { justify-content: space-between; height: 22px; }
+  .clock { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; gap: 6px; align-items: center; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+    padding: 3px 9px; border-radius: 10px; background: var(--chip); color: var(--text);
+  }
+  .chip.btn { border: none; font-family: inherit; cursor: pointer; }
+  .chip.btn:hover { background: #2c2c2e; }
+  .chip.muted { color: var(--muted); }
+  .icon-btn {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: transparent; border: none; color: var(--muted);
+    cursor: pointer; transition: background .15s, color .15s, transform .1s;
+  }
+  .icon-btn:hover { background: var(--chip); color: var(--text); }
+  .icon-btn:active { transform: scale(.9); }
+  .icon-btn svg { width: 15px; height: 15px; fill: currentColor; }
+  .icon-btn.active { color: var(--orange); }
+
+  .battery { display: inline-flex; align-items: center; gap: 5px; }
+  .battery .shell { display: inline-block; width: 20px; height: 10px; border: 1.5px solid #8e8e93; border-radius: 3px; padding: 1px; position: relative; }
+  .battery .shell::after { content: ""; position: absolute; right: -4px; top: 2.5px; width: 2px; height: 3px; background: #8e8e93; border-radius: 0 1px 1px 0; }
+  .battery .lvl { display: block; height: 100%; border-radius: 1px; background: var(--text); }
+  .battery.charging .lvl { background: var(--green); }
+  .battery.low .lvl { background: var(--red); }
+
+  /* timer */
+  .timer-row { background: #1a1408; border-radius: 16px; padding: 8px 10px 8px 12px; }
+  .timer-row.break { background: #0c1a10; }
+  .timer-row .ring { width: 30px; height: 30px; }
+  .timer-row .t-label { font-size: 12px; color: var(--muted); }
+  .timer-row .t-time { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--orange); }
+  .timer-row.break .t-time { color: var(--green); }
+  .timer-row .grow { flex: 1; }
+  .timer-picker { flex-wrap: wrap; gap: 6px; }
+  .timer-picker .chip { font-size: 12px; padding: 6px 11px; border-radius: 12px; }
+  .timer-picker .chip.pomo { background: #2a1d07; color: var(--orange); }
+
+  /* media */
+  .music { display: flex; gap: 14px; align-items: center; }
+  .art {
+    width: 64px; height: 64px; border-radius: 14px; flex-shrink: 0;
+    background: var(--faint) center/cover;
+    box-shadow: 0 6px 18px var(--glow, rgba(0,0,0,.4)); transition: box-shadow .6s;
+  }
+  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 15px; font-weight: 600; }
+  .artist { font-size: 13px; color: var(--muted); }
+  .source { font-size: 11px; color: #636366; }
+  .controls { display: flex; align-items: center; gap: 4px; }
+  .controls .icon-btn { width: 34px; height: 34px; color: var(--text); }
+  .controls .icon-btn svg { width: 18px; height: 18px; }
+  .controls .play svg { width: 24px; height: 24px; }
+  .controls .play { width: 40px; height: 40px; }
+  .progress { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 10px; }
+  .track { flex: 1; height: 5px; border-radius: 3px; background: #2c2c2e; overflow: hidden; }
+  .fill { height: 100%; width: 0%; background: var(--accent); border-radius: 3px; }
+  .placeholder { display: flex; align-items: center; justify-content: space-between; height: 44px; color: var(--muted); font-size: 13px; }
+  .pill-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 14px; border: none; background: #1db954; color: #000; cursor: pointer; }
+  .pill-btn:hover { filter: brightness(1.1); }
+
+  /* game */
+  .game-row { font-size: 12px; color: var(--muted); }
+  .game-row b { color: var(--text); font-weight: 600; }
+  .stat { display: inline-flex; align-items: center; gap: 5px; }
+  .meter { width: 34px; height: 4px; background: #2c2c2e; border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--green); border-radius: 2px; transition: width .6s; }
+  .meter i.hot { background: var(--orange); }
+
+  /* weather */
+  .weather-row { border-top: 1px solid var(--chip); padding-top: 10px; }
+  .w-now { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .w-now .emoji { font-size: 26px; }
+  .w-temp { font-size: 22px; font-weight: 600; }
+  .w-desc { display: flex; flex-direction: column; min-width: 0; font-size: 11px; color: var(--muted); }
+  .w-desc b { color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-desc span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-hours { display: flex; gap: 10px; }
+  .w-hour { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--muted); }
+  .w-hour .emoji { font-size: 14px; }
+  .w-hour b { font-size: 11px; color: var(--text); font-weight: 600; }
+  .w-hour .pop { color: var(--blue); font-size: 9px; height: 10px; }
+  .w-error { font-size: 12px; color: var(--muted); }
+
+  .discord-row { padding-top: 10px; border-top: 1px solid var(--chip); font-size: 12px; color: var(--muted); min-height: 30px; }
+  .discord-row svg { width: 16px; height: 16px; fill: var(--discord); flex-shrink: 0; }
+  .discord-row .channel { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .discord-row .avatars { margin-left: auto; }
+  .discord-row .avatars img, .discord-row .avatars .ph { width: 22px; height: 22px; }
+
+  /* ───────────── Notification ───────────── */
+  #notify { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+  .n-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--discord) center/cover; flex-shrink: 0; display: grid; place-items: center; font-size: 22px; }
+  .n-icon svg { width: 22px; height: 22px; fill: #fff; }
+  .n-icon.game, .n-icon.weather, .n-icon.power, .n-icon.timer, .n-icon.error { background: var(--chip); border-radius: 12px; }
+  .n-icon.error { background: #3a1513; color: var(--red); font-weight: 700; }
+  .n-icon.timer { background: #2a1d07; }
+  .n-text { min-width: 0; flex: 1; }
+  .n-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .n-body { font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="island">
+
+  <div id="compact" class="layer show">
+    <div class="slot" id="c-left"></div>
+    <div class="slot" id="c-right"></div>
+  </div>
+
+  <div id="expanded" class="layer">
+    <!-- header -->
+    <div class="row row-top">
+      <span class="clock" id="clock">--:--</span>
+      <div class="chips">
+        <span class="chip muted battery" id="battery" hidden><span id="batt-text"></span><span class="shell"><span class="lvl" id="batt-lvl"></span></span></span>
+        <button class="icon-btn no-drag" id="btn-timer" title="Timer">
+          <svg viewBox="0 0 24 24"><path d="M9 1h6v2H9zM12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm1-11h-2v5l4 2.4.9-1.5-2.9-1.7z"/></svg>
+        </button>
+        <button class="icon-btn no-drag" id="btn-settings" title="Settings">
+          <svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- timer picker -->
+    <div class="row timer-picker no-drag" id="timer-picker" hidden>
+      <button class="chip btn" data-min="1">1m</button>
+      <button class="chip btn" data-min="5">5m</button>
+      <button class="chip btn" data-min="10">10m</button>
+      <button class="chip btn" data-min="15">15m</button>
+      <button class="chip btn" data-min="30">30m</button>
+      <button class="chip btn pomo" data-pomo="1">🍅 Pomodoro</button>
+    </div>
+
+    <!-- running timer -->
+    <div class="row timer-row" id="timer-row" hidden>
+      <svg class="ring" viewBox="0 0 36 36" id="t-ring"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="0"/></svg>
+      <div class="grow">
+        <div class="t-label" id="t-label">Timer</div>
+        <div class="t-time" id="t-time">0:00</div>
+      </div>
+      <div class="controls no-drag">
+        <button class="icon-btn" id="t-pause" title="Pause/Resume"><svg viewBox="0 0 24 24" id="t-pause-icon"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button>
+        <button class="icon-btn" id="t-stop" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button>
+      </div>
+    </div>
+
+    <!-- media -->
+    <div id="music-block">
+      <div class="music">
+        <div class="art" id="art"></div>
+        <div class="meta">
+          <div class="title" id="title">—</div>
+          <div class="artist" id="artist"></div>
+          <div class="source" id="source"></div>
+        </div>
+        <div class="controls no-drag">
+          <button class="icon-btn" id="btn-prev" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM9.5 12 20 5v14z"/></svg></button>
+          <button class="icon-btn play" id="btn-play" title="Play/Pause"><svg viewBox="0 0 24 24"><path id="play-path" d="M7 4.5v15L20 12z"/></svg></button>
+          <button class="icon-btn" id="btn-next" title="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l10.5 7L4 19z"/></svg></button>
+        </div>
+      </div>
+      <div class="progress" id="progress">
+        <span id="t-pos">0:00</span>
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <span id="t-dur">0:00</span>
+      </div>
+    </div>
+    <div class="placeholder" id="music-empty" hidden>
+      <span id="music-empty-text">Nothing playing</span>
+      <button class="pill-btn no-drag" id="btn-connect">Connect Spotify</button>
+    </div>
+
+    <!-- game -->
+    <div class="row game-row" id="game-row" hidden>
+      <span class="dot"></span>
+      <b id="game-name"></b>
+      <span class="stat" id="stat-cpu" hidden>CPU <span class="meter"><i></i></span> <span class="v"></span></span>
+      <span class="stat" id="stat-ram" hidden>RAM <span class="meter"><i></i></span> <span class="v"></span></span>
+      <span id="held" style="margin-left:auto" hidden></span>
+    </div>
+
+    <!-- weather -->
+    <div class="row weather-row" id="weather-row" hidden>
+      <div class="w-now">
+        <span class="emoji" id="w-icon"></span>
+        <span class="w-temp" id="w-temp"></span>
+        <div class="w-desc"><b id="w-cond"></b><span id="w-place"></span></div>
+      </div>
+      <div class="w-hours" id="w-hours"></div>
+    </div>
+
+    <!-- discord -->
+    <div class="row discord-row" id="discord-row">
+      <svg viewBox="0 0 24 24"><path d="M19.6 5.3A18 18 0 0 0 15.2 4l-.6 1.2a16.6 16.6 0 0 0-5 0L9 4a18 18 0 0 0-4.5 1.3C1.7 9.6.9 13.7 1.3 17.8A18 18 0 0 0 6.8 20.6l1.2-1.9c-.6-.2-1.3-.6-1.8-.9l.4-.3a12.8 12.8 0 0 0 10.9 0l.4.3c-.6.4-1.2.7-1.9 1l1.2 1.8a18 18 0 0 0 5.5-2.8c.5-4.7-.8-8.8-3.1-12.5zM8.7 15.3c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2zm6.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2z"/></svg>
+      <span id="discord-text">Discord</span>
+      <div class="avatars" id="discord-avatars"></div>
+    </div>
+  </div>
+
+  <div id="notify" class="layer">
+    <div class="n-icon" id="n-icon"></div>
+    <div class="n-text">
+      <div class="n-title" id="n-title"></div>
+      <div class="n-body" id="n-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+const $ = (id) => document.getElementById(id);
+const island = $("island");
+
+const DISCORD_SVG = document.querySelector(".discord-row svg").outerHTML;
+const GAME_SVG = '<svg viewBox="0 0 24 24" style="fill:#30d158"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 4a2.5 2.5 0 0 1-4.3 1.2L14.5 16h-5l-2.3 2.2a2.5 2.5 0 0 1-4.3-1.2l-.8-4A5 5 0 0 1 7 7zm1 3v1.5H6.5v1H8V14h1v-1.5h1.5v-1H9V10H8zm7.5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 1.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>';
+const PLAY_PATH = "M7 4.5v15L20 12z";
+const PAUSE_PATH = "M6 4.5h4v15H6zM14 4.5h4v15h-4z";
+const WEATHER_EMOJI = {
+  clear: "☀️", "clear-night": "🌙", partly: "⛅", "partly-night": "☁️", cloudy: "☁️",
+  fog: "🌫️", drizzle: "🌦️", rain: "🌧️", snow: "❄️", storm: "⛈️",
+};
+const RING_LEN = 94.25; // 2πr, r = 15
+
+// ───────────── State ─────────────
+const S = {
+  hover: false,
+  notifying: false,
+  cfg: { locked: false, quiet_while_gaming: true, timer_sound: true },
+  spotifyConnected: false,
+  spotify: null,     // Spotify Web API track (+ _at timestamp)
+  system: null,      // Windows media session (+ _at timestamp)
+  game: null,
+  stats: null,       // {cpu, ram} while gaming
+  held: [],          // Discord notifications held while gaming
+  discord: { state: "starting" },
+  voice: null,
+  weather: null,
+  power: null,
+  timer: null,       // {kind:"timer"|"pomodoro", phase, total, endsAt, remaining, paused, round}
+  pickingTimer: false,
+  pendingControl: false,
+};
+
+// Prefer whichever source is actually playing; Spotify API wins ties
+// because it has a reliable timeline.
+function media() {
+  const sp = S.spotifyConnected ? S.spotify : null;
+  const sys = S.system;
+  if (sp?.is_playing) return { ...sp, source: "spotify", app: "Spotify" };
+  if (sys?.is_playing) return { ...sys, source: "system" };
+  if (sp) return { ...sp, source: "spotify", app: "Spotify" };
+  if (sys) return { ...sys, source: "system" };
+  return null;
+}
+function rawMedia(m) { return m?.source === "spotify" ? S.spotify : S.system; }
+
+// ───────────── Rendering ─────────────
+function mode() {
+  if (S.notifying) return "notify";
+  if (S.hover) return "expanded";
+  return "compact";
+}
+
+function render() {
+  const m = mode();
+  island.classList.toggle("expanded", m === "expanded");
+  island.classList.toggle("notify", m === "notify");
+  $("compact").classList.toggle("show", m === "compact");
+  $("expanded").classList.toggle("show", m === "expanded");
+  $("notify").classList.toggle("show", m === "notify");
+  renderCompact();
+  renderExpanded();
+}
+
+function renderCompact() {
+  const left = $("c-left"), right = $("c-right");
+  const t = media();
+  const w = S.weather?.temp !== undefined ? S.weather : null;
+  let wide = false, L = "", R = "";
+
+  if (S.timer) {
+    L = ringHtml(20) + `<span class="mini-label timer" data-timer-text></span>`;
+    R = t ? barsHtml(t.is_playing) : w ? weatherMini(w) : "";
+    wide = true;
+  } else if (t) {
+    L = `<div class="mini-art" style="background-image:url('${t.art_url ?? ""}')"></div>`;
+    if (S.game) { L += `<span class="mini-label">${esc(S.game.name)}</span>`; wide = true; }
+    R = barsHtml(t.is_playing);
+  } else if (S.game) {
+    const speakers = S.voice?.members?.filter((x) => x.speaking) ?? [];
+    L = `<span class="dot"></span><span class="mini-label">${esc(S.game.name)}</span>`;
+    R = speakers.length ? avatarsHtml(speakers.slice(0, 3)) : S.stats ? `<span class="mini-label" style="color:var(--muted)">${S.stats.cpu}%</span>` : "";
+    wide = true;
+  } else if (S.voice) {
+    L = `<span class="dot discord"></span>`;
+    R = avatarsHtml(S.voice.members.slice(0, 4));
+  } else if (w) {
+    L = `<span class="emoji mini-emoji">${WEATHER_EMOJI[w.icon] ?? "☁️"}</span>`;
+    R = `<span class="mini-temp">${Math.round(w.temp)}°</span>`;
+  }
+  left.innerHTML = L;
+  right.innerHTML = R;
+  island.classList.toggle("wide", wide);
+  tickTimerUi();
+}
+
+function renderExpanded() {
+  // Battery chip
+  const p = S.power;
+  $("battery").hidden = !p;
+  if (p) {
+    $("batt-text").textContent = p.percent + "%";
+    $("batt-lvl").style.width = p.percent + "%";
+    $("battery").classList.toggle("charging", p.charging);
+    $("battery").classList.toggle("low", !p.charging && p.percent <= 20);
+  }
+
+  // Timer
+  $("btn-timer").classList.toggle("active", !!S.timer || S.pickingTimer);
+  $("timer-picker").hidden = !S.pickingTimer || !!S.timer;
+  $("timer-row").hidden = !S.timer;
+  if (S.timer) {
+    const brk = S.timer.phase === "break";
+    $("timer-row").classList.toggle("break", brk);
+    $("t-ring").classList.toggle("break", brk);
+    $("t-label").textContent = S.timer.kind === "pomodoro"
+      ? (brk ? "Break" : `Focus · round ${S.timer.round}`) + (S.timer.paused ? " · paused" : "")
+      : S.timer.paused ? "Paused" : "Timer";
+    $("t-pause-icon").innerHTML = `<path d="${S.timer.paused ? PLAY_PATH : PAUSE_PATH}"/>`;
+  }
+
+  // Media
+  const t = media();
+  $("music-block").hidden = !t;
+  $("music-empty").hidden = !!t;
+  if (!t) {
+    $("music-empty-text").textContent = S.spotifyConnected ? "Nothing playing" : "Nothing playing · connect Spotify for more";
+    $("btn-connect").hidden = S.spotifyConnected;
+  } else {
+    $("title").textContent = t.title;
+    $("artist").textContent = t.artist || t.album || "";
+    $("source").textContent = t.app ? `via ${t.app}` : "";
+    if (S.lastArt !== t.art_url) {
+      S.lastArt = t.art_url;
+      $("art").style.backgroundImage = t.art_url ? `url('${t.art_url}')` : "";
+      sampleArtColour(t.art_url);
+    }
+    $("play-path").setAttribute("d", t.is_playing ? PAUSE_PATH : PLAY_PATH);
+    $("progress").hidden = !t.duration_ms;
+    $("t-dur").textContent = fmt(t.duration_ms);
+  }
+
+  // Game + live stats
+  $("game-row").hidden = !S.game;
+  if (S.game) {
+    $("game-name").textContent = S.game.name;
+    for (const [id, v] of [["stat-cpu", S.stats?.cpu], ["stat-ram", S.stats?.ram]]) {
+      const el = $(id);
+      el.hidden = v === undefined;
+      if (v !== undefined) {
+        const bar = el.querySelector("i");
+        bar.style.width = v + "%";
+        bar.classList.toggle("hot", v >= 85);
+        el.querySelector(".v").textContent = v + "%";
+      }
+    }
+    $("held").hidden = !S.held.length;
+    $("held").textContent = `${S.held.length} held`;
+  }
+
+  // Weather
+  const w = S.weather;
+  $("weather-row").hidden = !w;
+  if (w?.error) {
+    $("w-icon").textContent = "📍";
+    $("w-temp").textContent = "";
+    $("w-cond").textContent = "Weather unavailable";
+    $("w-place").textContent = w.error;
+    $("w-hours").innerHTML = "";
+  } else if (w) {
+    $("w-icon").textContent = WEATHER_EMOJI[w.icon] ?? "☁️";
+    $("w-temp").textContent = Math.round(w.temp) + "°";
+    $("w-cond").textContent = `${w.condition} · H ${Math.round(w.high)}° L ${Math.round(w.low)}°`;
+    const approx = w.location.source === "ip" ? " (approx.)" : "";
+    $("w-place").textContent = w.location.place.name + approx;
+    $("w-place").title = w.location.note ?? "";
+    $("w-hours").innerHTML = w.hourly.slice(1, 5).map((h) => `
+      <div class="w-hour"><span>${h.time.slice(0, 2)}</span><span class="emoji">${WEATHER_EMOJI[h.icon] ?? "☁️"}</span>
+      <b>${Math.round(h.temp)}°</b><span class="pop">${h.pop >= 20 ? h.pop + "%" : ""}</span></div>`).join("");
+  }
+
+  // Discord
+  const d = S.discord, txt = $("discord-text"), av = $("discord-avatars");
+  av.innerHTML = "";
+  if (S.voice) {
+    txt.innerHTML = `<span class="channel">${esc(S.voice.channel)}</span> · ${S.voice.members.length}`;
+    av.innerHTML = avatarsHtml(S.voice.members.slice(0, 6));
+  } else {
+    txt.textContent = {
+      connected: d.user ? `Connected as ${d.user} · not in voice` : "Connected · not in voice",
+      authorizing: "Approve the prompt in Discord…",
+      offline: "Discord isn't running",
+      not_configured: "Discord not set up · right-click for settings",
+      error: d.error ? `Discord: ${d.error}` : "Discord error",
+      starting: "Connecting to Discord…",
+    }[d.state] ?? "Discord";
+  }
+
+  // Fit height to content
+  requestAnimationFrame(() => {
+    let h = 28;
+    for (const child of $("expanded").children) if (!child.hidden) h += child.offsetHeight + 12;
+    island.style.setProperty("--expanded-h", Math.max(120, h - 12) + "px");
+  });
+}
+
+function ringHtml(size) {
+  const brk = S.timer?.phase === "break" ? "break" : "";
+  return `<svg class="ring ${brk}" viewBox="0 0 36 36" style="width:${size}px;height:${size}px"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" data-ring cx="18" cy="18" r="15" stroke-dasharray="${RING_LEN}"/></svg>`;
+}
+function weatherMini(w) { return `<span class="emoji mini-emoji">${WEATHER_EMOJI[w.icon] ?? "☁️"}</span><span class="mini-temp">${Math.round(w.temp)}°</span>`; }
+function barsHtml(playing) { return `<div class="bars ${playing ? "" : "paused"}"><span></span><span></span><span></span><span></span></div>`; }
+function avatarsHtml(members) {
+  return `<div class="avatars">${members.map((m) =>
+    m.avatar_url
+      ? `<img src="${m.avatar_url}" class="${m.speaking ? "speaking" : ""}" title="${esc(m.name)}">`
+      : `<div class="ph ${m.speaking ? "speaking" : ""}" title="${esc(m.name)}"></div>`).join("")}</div>`;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function fmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+
+function sampleArtColour(url) {
+  const reset = () => { island.style.setProperty("--accent", "#fff"); island.style.removeProperty("--glow"); };
+  if (!url) return reset();
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 8;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data;
+      let r = 0, gg = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4; r /= n; gg /= n; b /= n;
+      const max = Math.max(r, gg, b, 1), lift = Math.max(1, 170 / max);
+      const col = `rgb(${Math.min(255, r * lift) | 0},${Math.min(255, gg * lift) | 0},${Math.min(255, b * lift) | 0})`;
+      island.style.setProperty("--accent", col);
+      island.style.setProperty("--glow", col.replace("rgb", "rgba").replace(")", ",.35)"));
+    } catch { reset(); }
+  };
+  img.onerror = reset;
+  img.src = url;
+}
+
+// ───────────── Animation tick: progress bar + timer ─────────────
+function tick() {
+  const t = media();
+  if (t && t.duration_ms && mode() === "expanded") {
+    const elapsed = t.is_playing ? performance.now() - (t._at ?? performance.now()) : 0;
+    const pos = Math.min(t.duration_ms, t.progress_ms + elapsed);
+    $("fill").style.width = (pos / t.duration_ms) * 100 + "%";
+    $("t-pos").textContent = fmt(pos);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function updateClock() {
+  $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+setInterval(updateClock, 1000); updateClock();
+
+// ───────────── Timer / Pomodoro ─────────────
+const POMO = { focus: 25, break: 5, longBreak: 15, every: 4 };
+
+function saveTimer() { try { localStorage.setItem("timer", JSON.stringify(S.timer)); } catch {} }
+function remaining() {
+  if (!S.timer) return 0;
+  return S.timer.paused ? S.timer.remaining : Math.max(0, S.timer.endsAt - Date.now());
+}
+function startTimer(minutes, kind = "timer", phase = "focus", round = 1) {
+  const total = minutes * 60000;
+  S.timer = { kind, phase, round, total, endsAt: Date.now() + total, remaining: total, paused: false };
+  S.pickingTimer = false;
+  saveTimer();
+  render();
+}
+function tickTimerUi() {
+  if (!S.timer) return;
+  const left = remaining();
+  const text = fmt(left + 999); // round up, so it never shows 0:00 early
+  document.querySelectorAll("[data-timer-text]").forEach((e) => (e.textContent = text));
+  $("t-time").textContent = text;
+  const off = RING_LEN * (1 - left / S.timer.total);
+  document.querySelectorAll("[data-ring], #t-ring .fg").forEach((c) => c.setAttribute("stroke-dashoffset", off));
+}
+function timerFinished() {
+  const t = S.timer;
+  beep();
+  if (t.kind === "pomodoro") {
+    if (t.phase === "focus") {
+      const long = t.round % POMO.every === 0;
+      notify({ title: long ? "Long break time" : "Break time", body: `Round ${t.round} done. Take ${long ? POMO.longBreak : POMO.break} minutes.`, kind: "timer", icon: "☕" });
+      startTimer(long ? POMO.longBreak : POMO.break, "pomodoro", "break", t.round);
+    } else {
+      notify({ title: "Back to focus", body: `Round ${t.round + 1} · ${POMO.focus} minutes`, kind: "timer", icon: "🍅" });
+      startTimer(POMO.focus, "pomodoro", "focus", t.round + 1);
+    }
+  } else {
+    S.timer = null;
+    saveTimer();
+    notify({ title: "Timer done", body: `${Math.round(t.total / 60000)} minute timer finished`, kind: "timer", icon: "⏰", ms: 8000 });
+  }
+}
+setInterval(() => {
+  if (!S.timer) return;
+  if (!S.timer.paused && remaining() <= 0) timerFinished();
+  tickTimerUi();
+}, 250);
+
+function beep() {
+  if (!S.cfg.timer_sound) return;
+  try {
+    const ctx = new AudioContext();
+    [0, 0.25, 0.5].forEach((at) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.2);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.22);
+    });
+    setTimeout(() => ctx.close(), 1200);
+  } catch {}
+}
+
+$("btn-timer").addEventListener("click", () => {
+  if (S.timer) return;
+  S.pickingTimer = !S.pickingTimer;
+  render();
+});
+document.querySelectorAll("#timer-picker [data-min]").forEach((b) =>
+  b.addEventListener("click", () => startTimer(+b.dataset.min)));
+document.querySelector("#timer-picker [data-pomo]").addEventListener("click", () => startTimer(POMO.focus, "pomodoro"));
+$("t-pause").addEventListener("click", () => {
+  const t = S.timer; if (!t) return;
+  if (t.paused) { t.endsAt = Date.now() + t.remaining; t.paused = false; }
+  else { t.remaining = remaining(); t.paused = true; }
+  saveTimer(); render();
+});
+$("t-stop").addEventListener("click", () => { S.timer = null; saveTimer(); render(); });
+
+// ───────────── Hover (driven by Rust's cursor polling) ─────────────
+let leaveTimer = null, enterTimer = null;
+function setHover(on) {
+  clearTimeout(leaveTimer); clearTimeout(enterTimer);
+  if (on) enterTimer = setTimeout(() => { S.hover = true; render(); }, 60);
+  else leaveTimer = setTimeout(() => { S.hover = false; S.pickingTimer = false; render(); }, 280);
+}
+listen("island-hover", (e) => setHover(e.payload));
+island.addEventListener("mouseenter", () => setHover(true));
+island.addEventListener("mouseleave", () => setHover(false));
+
+// ───────────── Hit rect ─────────────
+let rectQueued = false;
+function reportRect() {
+  if (rectQueued) return;
+  rectQueued = true;
+  requestAnimationFrame(() => {
+    rectQueued = false;
+    const r = island.getBoundingClientRect(), pad = 4;
+    invoke("set_hit_rect", { rect: { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 } }).catch(() => {});
+  });
+}
+new ResizeObserver(reportRect).observe(island);
+window.addEventListener("resize", reportRect);
+reportRect();
+
+// ───────────── Notifications ─────────────
+const queue = [];
+let notifyTimer = null;
+function notify({ title, body, icon, kind = "discord", ms = 5000 }) {
+  queue.push({ title, body, icon, kind, ms });
+  if (!S.notifying) nextNotification();
+}
+function nextNotification() {
+  const n = queue.shift();
+  if (!n) { S.notifying = false; render(); return; }
+  S.notifying = true;
+  const ic = $("n-icon");
+  ic.className = "n-icon " + (n.kind === "discord" ? "" : n.kind);
+  const isUrl = typeof n.icon === "string" && /^(https?:|data:)/.test(n.icon);
+  ic.style.backgroundImage = isUrl ? `url('${n.icon}')` : "";
+  ic.innerHTML = isUrl ? "" : n.icon
+    ? `<span class="emoji">${n.icon}</span>`
+    : n.kind === "game" ? GAME_SVG : n.kind === "error" ? "!" : DISCORD_SVG;
+  $("n-title").textContent = n.title;
+  $("n-body").textContent = n.body;
+  render();
+  clearTimeout(notifyTimer);
+  notifyTimer = setTimeout(nextNotification, n.ms);
+}
+$("notify").addEventListener("click", () => { clearTimeout(notifyTimer); nextNotification(); });
+
+const quiet = () => S.game && S.cfg.quiet_while_gaming;
+
+// ───────────── Backend events ─────────────
+function keepOptimistic(prev, next) {
+  if (S.pendingControl && prev && next && prev.id === next.id) next.is_playing = prev.is_playing;
+}
+listen("spotify-track", (e) => {
+  const next = e.payload ? { ...e.payload, _at: performance.now() } : null;
+  keepOptimistic(S.spotify, next);
+  S.spotify = next;
+  if (next) S.spotifyConnected = true;
+  render();
+});
+listen("spotify-status", (e) => {
+  S.spotifyConnected = e.payload.connected;
+  if (!e.payload.connected) S.spotify = null;
+  render();
+});
+listen("system-media", (e) => {
+  const next = e.payload ? { ...e.payload, _at: performance.now() } : null;
+  keepOptimistic(S.system, next);
+  S.system = next;
+  render();
+});
+listen("game-status", (e) => {
+  const was = S.game;
+  S.game = e.payload;
+  if (S.game && S.game.exe !== was?.exe) {
+    notify({ title: `Now playing ${S.game.name}`, body: S.cfg.quiet_while_gaming ? "Game detected · notifications held" : "Game detected", kind: "game", ms: 3000 });
+  }
+  if (!S.game) {
+    S.stats = null;
+    if (S.held.length) {
+      const n = S.held.length, first = S.held[0];
+      S.held = [];
+      notify({ title: `${n} notification${n > 1 ? "s" : ""} while you were playing`, body: `${first.title}: ${first.body}`, icon: first.icon, ms: 7000 });
+    }
+  }
+  render();
+});
+listen("system-stats", (e) => { S.stats = e.payload; if (mode() === "expanded") renderExpanded(); });
+listen("discord-status", (e) => { S.discord = e.payload; render(); });
+listen("discord-voice", (e) => { S.voice = e.payload; render(); });
+listen("discord-notification", (e) => {
+  if (quiet()) { S.held.push(e.payload); render(); return; }
+  notify(e.payload);
+});
+listen("weather", (e) => { S.weather = e.payload; render(); });
+listen("weather-alert", (e) => {
+  if (quiet()) return;
+  notify({ ...e.payload, icon: WEATHER_EMOJI[e.payload.icon] ?? "🌧️", kind: "weather", ms: 6000 });
+});
+listen("power", (e) => { S.power = e.payload; render(); });
+listen("power-alert", (e) => {
+  const p = e.payload;
+  notify({ title: p.title, body: p.body, kind: "power", icon: p.charging ? "⚡" : p.low ? "🪫" : "🔋", ms: p.low ? 7000 : 3000 });
+});
+listen("config-updated", (e) => { S.cfg = e.payload; render(); });
+
+// ───────────── Controls ─────────────
+async function control(action) {
+  const m = media();
+  if (!m) return false;
+  S.pendingControl = true;
+  setTimeout(() => (S.pendingControl = false), 1500);
+  try {
+    if (m.source === "spotify") {
+      try {
+        await invoke("spotify_control", { action });
+      } catch (err) {
+        // No Premium / no active Web API device: fall back to Windows media
+        // keys, which drive the Spotify desktop app directly.
+        if (S.system) await invoke("media_control", { action });
+        else throw err;
+      }
+    } else {
+      await invoke("media_control", { action });
+    }
+    return true;
+  } catch (err) {
+    notify({ title: "Couldn't control playback", body: String(err), kind: "error", ms: 4000 });
+    return false;
+  }
+}
+$("btn-play").addEventListener("click", async () => {
+  const m = media(); if (!m) return;
+  const raw = rawMedia(m);
+  const playing = m.is_playing;
+  raw.progress_ms = Math.min(raw.duration_ms || Infinity, raw.progress_ms + (playing ? performance.now() - raw._at : 0));
+  raw._at = performance.now();
+  raw.is_playing = !playing;
+  render();
+  if (!(await control(playing ? "pause" : "play"))) { raw.is_playing = playing; render(); }
+});
+$("btn-next").addEventListener("click", () => control("next"));
+$("btn-prev").addEventListener("click", () => control("previous"));
+$("btn-settings").addEventListener("click", () => invoke("open_settings"));
+$("btn-connect").addEventListener("click", () => invoke("open_settings"));
+$("weather-row").addEventListener("click", () => invoke("weather_refresh", { relocate: false }));
+window.addEventListener("contextmenu", (e) => { e.preventDefault(); invoke("open_settings"); });
+
+// ───────────── Dragging ─────────────
+let down = null;
+island.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || S.cfg.locked || e.target.closest(".no-drag, button")) return;
+  down = { x: e.screenX, y: e.screenY };
+});
+window.addEventListener("mousemove", (e) => {
+  if (!down) return;
+  if (Math.hypot(e.screenX - down.x, e.screenY - down.y) > 4) {
+    down = null;
+    appWindow.startDragging().catch(() => {});
+  }
+});
+window.addEventListener("mouseup", () => (down = null));
+
+// ───────────── Boot ─────────────
+(async () => {
+  try { S.timer = JSON.parse(localStorage.getItem("timer") || "null"); } catch {}
+  try {
+    const [cfg, status] = await Promise.all([invoke("get_config"), invoke("get_status")]);
+    S.cfg = cfg;
+    S.spotifyConnected = status.spotify_connected;
+    S.discord = status.discord;
+    S.game = status.game;
+    S.weather = status.weather;
+    S.power = status.power;
+  } catch (e) { console.error(e); }
+  render();
+})();
+</script>
+</body>
+</html>

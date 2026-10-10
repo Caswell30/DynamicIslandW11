@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dynamic Island · Settings</title>
+<style>
+  :root {
+    --bg: #1c1c1c;
+    --panel: #272727;
+    --panel-2: #2f2f2f;
+    --line: #3a3a3a;
+    --text: #f3f3f3;
+    --muted: #a0a0a0;
+    --accent: #4cc2ff;
+    --green: #6ccb5f;
+    --red: #ff6b6b;
+    --amber: #fcb94f;
+    --spotify: #1db954;
+    --discord: #5865f2;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    display: grid; grid-template-columns: 170px 1fr;
+    user-select: none;
+  }
+  nav { background: #202020; padding: 18px 8px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid #2a2a2a; }
+  nav h1 { font-size: 13px; font-weight: 600; padding: 0 10px 14px; color: var(--muted); letter-spacing: .02em; }
+  nav button {
+    font: inherit; text-align: left; color: var(--text);
+    background: transparent; border: none; border-radius: 6px;
+    padding: 8px 10px; cursor: pointer; position: relative;
+  }
+  nav button:hover { background: #2a2a2a; }
+  nav button.active { background: #2d2d2d; }
+  nav button.active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
+
+  main { padding: 26px 30px; overflow-y: auto; }
+  section { display: none; flex-direction: column; gap: 16px; max-width: 560px; }
+  section.active { display: flex; }
+  h2 { font-size: 22px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: -10px; }
+
+  .card { background: var(--panel); border: 1px solid #303030; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h3 { font-size: 14px; font-weight: 600; }
+  ol { padding-left: 20px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  ol b { color: var(--text); font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a:hover { text-decoration: underline; }
+
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input[type=text], input[type=password] {
+    width: 100%; font: inherit; color: var(--text);
+    background: #1f1f1f; border: 1px solid var(--line); border-bottom-color: #8a8a8a;
+    border-radius: 5px; padding: 7px 10px; outline: none; user-select: text;
+  }
+  input:focus { border-bottom: 2px solid var(--accent); padding-bottom: 6px; }
+  .field-row { display: flex; gap: 8px; }
+  .field-row input { flex: 1; }
+
+  button.btn {
+    font: inherit; font-size: 13px; color: var(--text);
+    background: var(--panel-2); border: 1px solid #3b3b3b; border-radius: 5px;
+    padding: 6px 14px; cursor: pointer; white-space: nowrap;
+  }
+  button.btn:hover { background: #363636; }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: #6dceff; }
+  button.spotify { background: var(--spotify); border-color: var(--spotify); color: #000; font-weight: 600; }
+  button.discord { background: var(--discord); border-color: var(--discord); color: #fff; font-weight: 600; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status.ok::before { background: var(--green); }
+  .status.warn::before { background: var(--amber); }
+  .status.bad::before { background: var(--red); }
+  .error-text { color: var(--red); font-size: 12px; user-select: text; }
+  .saved { color: var(--green); font-size: 12px; opacity: 0; transition: opacity .3s; }
+  .saved.show { opacity: 1; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid #3b3b3b; border-radius: 14px; padding: 3px 6px 3px 11px; font-size: 12px; }
+  .chip button { background: none; border: none; color: var(--muted); cursor: pointer; width: 18px; height: 18px; border-radius: 50%; font-size: 14px; line-height: 1; }
+  .chip button:hover { background: #444; color: var(--text); }
+
+  .proc-list { max-height: 210px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: #1f1f1f; }
+  .proc-list div { padding: 5px 10px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; }
+  .proc-list div:hover { background: #2a2a2a; }
+  .proc-list div span { color: var(--muted); }
+  .proc-list div.added span { color: var(--green); }
+
+  .toggle-row { display: flex; justify-content: space-between; align-items: center; }
+  .switch { position: relative; width: 40px; height: 20px; flex-shrink: 0; margin-left: 16px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 10px; border: 1px solid #9a9a9a; cursor: pointer; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #cfcfcf; top: 3px; left: 4px; transition: .2s; }
+  .switch input:checked + span { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + span::after { background: #000; left: 22px; }
+
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .kbd { display: inline-block; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; background: #333; border: 1px solid #444; border-bottom-width: 2px; border-radius: 4px; padding: 1px 7px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td { padding: 7px 0; border-bottom: 1px solid #333; }
+  td:last-child { text-align: right; color: var(--muted); }
+  .seg { display: inline-flex; background: #1f1f1f; border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
+  .seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: none; border-radius: 4px; padding: 4px 14px; cursor: pointer; }
+  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px #444; }
+  .place-list div { padding: 7px 10px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #2a2a2a; }
+  .place-list div:hover { background: #2a2a2a; }
+  .place-list div:last-child { border-bottom: none; }
+  .loc-box { display: flex; gap: 12px; align-items: flex-start; }
+  .loc-box .big { font-size: 26px; line-height: 1; font-family: "Segoe UI Emoji", sans-serif; }
+  .note { font-size: 12px; color: var(--amber); }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; background: #1f1f1f; padding: 1px 5px; border-radius: 4px; user-select: text; }
+</style>
+</head>
+<body>
+<nav>
+  <h1>DYNAMIC ISLAND</h1>
+  <button data-tab="spotify" class="active">Spotify</button>
+  <button data-tab="weather">Weather</button>
+  <button data-tab="discord">Discord</button>
+  <button data-tab="games">Games</button>
+  <button data-tab="position">Position</button>
+  <button data-tab="general">General</button>
+  <button data-tab="hotkeys">Hotkeys</button>
+</nav>
+
+<main>
+  <!-- ───────────── Spotify ───────────── -->
+  <section id="tab-spotify" class="active">
+    <h2>Spotify</h2>
+    <p class="sub">Optional. Media from the Spotify app already shows up through Windows (General › Media from any app). Connecting adds exact progress and control even when Spotify is playing on another device.</p>
+
+    <div class="card">
+      <div class="toggle-row">
+        <h3>Connection</h3>
+        <span class="status" id="sp-status">Not connected</span>
+      </div>
+      <div class="actions">
+        <button class="btn spotify" id="sp-connect">Connect Spotify</button>
+        <button class="btn" id="sp-disconnect" hidden>Disconnect</button>
+      </div>
+      <div class="error-text" id="sp-error"></div>
+    </div>
+
+    <div class="card">
+      <h3>Your Spotify app</h3>
+      <ol>
+        <li>Open the <a data-href="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a> and create an app (tick <b>Web API</b>).</li>
+        <li>Add this exact <b>Redirect URI</b>. Spotify doesn't accept <code>localhost</code>, so it has to be <code>127.0.0.1</code>.</li>
+      </ol>
+      <div class="field-row">
+        <input type="text" id="sp-redirect" readonly>
+        <button class="btn" id="sp-copy">Copy</button>
+      </div>
+      <ol start="3"><li>Paste the app's <b>Client ID</b> below. No secret is needed because the island uses PKCE.</li></ol>
+      <div>
+        <label for="sp-client">Client ID</label>
+        <input type="text" id="sp-client" spellcheck="false" placeholder="32-character client ID">
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="sp-save">Save</button>
+        <span class="saved" id="sp-saved">Saved</span>
+      </div>
+      <p class="sub" style="margin:0">Play, pause and skip need Spotify Premium. While your app is in development mode, add your account under <b>User Management</b>.</p>
+    </div>
+  </section>
+
+
+  <!-- ───────────── Weather ───────────── -->
+  <section id="tab-weather">
+    <h2>Weather</h2>
+    <p class="sub">Current conditions and the next few hours, from Open-Meteo. No account needed.</p>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Show weather</h3><span class="sub" style="margin:0">Shown in the island when nothing else is happening.</span></div>
+        <label class="switch"><input type="checkbox" id="w-enabled"><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <h3>Units</h3>
+        <div class="seg" id="w-units"><button data-v="c">°C</button><button data-v="f">°F</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <h3>Location</h3>
+        <div class="seg" id="w-mode"><button data-v="auto">Automatic</button><button data-v="manual">Choose a city</button></div>
+      </div>
+
+      <div class="loc-box">
+        <span class="big" id="w-loc-icon">📍</span>
+        <div style="flex:1">
+          <div id="w-loc-name" style="font-weight:600">Finding your location…</div>
+          <div class="sub" style="margin:0" id="w-loc-source"></div>
+          <div class="note" id="w-loc-note"></div>
+        </div>
+        <button class="btn" id="w-refresh">Refresh</button>
+      </div>
+
+      <div id="w-auto-help">
+        <ol>
+          <li>Automatic mode uses <b>Windows Location Services</b> first. It's the most accurate.</li>
+          <li>If location is off, the island falls back to an approximate, city-level location based on your IP address.</li>
+        </ol>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn" id="w-open-loc">Open Windows location settings</button>
+        </div>
+        <p class="sub" style="margin:8px 0 0">To allow it, turn on <b>Location services</b> and <b>Let desktop apps access your location</b>, then click Refresh.</p>
+      </div>
+
+      <div id="w-manual" hidden>
+        <label for="w-search">Search for a city</label>
+        <input type="text" id="w-search" placeholder="e.g. Edinburgh" spellcheck="false">
+        <div class="proc-list place-list" id="w-results" style="margin-top:8px" hidden></div>
+      </div>
+
+      <p class="sub" style="margin:0">Privacy: coordinates are rounded to about 1 km. They go only to Open-Meteo (forecast) and BigDataCloud (place name). In automatic mode the IP fallback asks ipwho.is.</p>
+    </div>
+  </section>
+
+  <!-- ───────────── Discord ───────────── -->
+  <section id="tab-discord">
+    <h2>Discord</h2>
+    <p class="sub">Voice channel activity and notifications, read through the Discord desktop app.</p>
+
+    <div class="card">
+      <div class="toggle-row">
+        <h3>Connection</h3>
+        <span class="status" id="dc-status">Not set up</span>
+      </div>
+      <div class="actions">
+        <button class="btn discord" id="dc-reconnect">Reconnect</button>
+        <button class="btn" id="dc-reauth">Re-authorise</button>
+      </div>
+      <div class="error-text" id="dc-error"></div>
+    </div>
+
+    <div class="card">
+      <h3>Your Discord app</h3>
+      <ol>
+        <li>Create an application in the <a data-href="https://discord.com/developers/applications">Discord Developer Portal</a>.</li>
+        <li>Under <b>OAuth2</b>, copy the Client ID and Client Secret, and add the redirect <code>http://127.0.0.1</code>.</li>
+        <li>Under <b>App Testers</b>, add your own account and accept the invite. The RPC scopes are restricted, so only you and listed testers can authorise.</li>
+        <li>Save, then click <b>Authorise</b> in the prompt that pops up inside Discord.</li>
+      </ol>
+      <div>
+        <label for="dc-client">Client ID</label>
+        <input type="text" id="dc-client" spellcheck="false">
+      </div>
+      <div>
+        <label for="dc-secret">Client Secret</label>
+        <div class="field-row">
+          <input type="password" id="dc-secret" spellcheck="false">
+          <button class="btn" id="dc-show">Show</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="dc-save">Save</button>
+        <span class="saved" id="dc-saved">Saved</span>
+      </div>
+      <p class="sub" style="margin:0">Credentials are stored only on this PC, in the app's settings folder.</p>
+    </div>
+  </section>
+
+  <!-- ───────────── Games ───────────── -->
+  <section id="tab-games">
+    <h2>Games</h2>
+    <p class="sub">When one of these programs is running, the island shows a game badge.</p>
+
+    <div class="card">
+      <h3>Watched executables</h3>
+      <div class="chips" id="game-chips"></div>
+      <div class="field-row">
+        <input type="text" id="game-add" placeholder="e.g. eldenring.exe" spellcheck="false">
+        <button class="btn primary" id="game-add-btn">Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <h3>Running processes</h3>
+        <button class="btn" id="proc-refresh">Refresh</button>
+      </div>
+      <input type="text" id="proc-filter" placeholder="Filter…" spellcheck="false">
+      <div class="proc-list" id="proc-list"></div>
+      <p class="sub" style="margin:0">Start your game, refresh, then click its .exe to add it.</p>
+    </div>
+  </section>
+
+  <!-- ───────────── Position ───────────── -->
+  <section id="tab-position">
+    <h2>Position</h2>
+    <p class="sub">Drag the island to move it. Its position is remembered.</p>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Lock position</h3><span class="sub" style="margin:0">Stops the island from being dragged by accident.</span></div>
+        <label class="switch"><input type="checkbox" id="pos-lock"><span></span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <h3>Gap from top of screen</h3>
+        <span id="pos-offset-val" class="sub" style="margin:0">8 px</span>
+      </div>
+      <input type="range" id="pos-offset" min="0" max="80" step="1">
+      <div class="actions">
+        <button class="btn" id="pos-centre">Centre at top</button>
+        <button class="btn" id="pos-hide">Hide island</button>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ───────────── General ───────────── -->
+  <section id="tab-general">
+    <h2>General</h2>
+    <p class="sub">Extra things the island can show.</p>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Media from any app</h3><span class="sub" style="margin:0">YouTube in your browser, Apple Music, Media Player, the Spotify app… Uses Windows media controls, so no Premium or login is needed.</span></div>
+        <label class="switch"><input type="checkbox" id="g-system-media"><span></span></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Quiet while gaming</h3><span class="sub" style="margin:0">Hold Discord notifications and weather alerts while a game is running, then show a summary afterwards.</span></div>
+        <label class="switch"><input type="checkbox" id="g-quiet"><span></span></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Battery alerts</h3><span class="sub" style="margin:0">Charger plugged in or out, and low battery at 20% and 10%. Laptops only.</span></div>
+        <label class="switch"><input type="checkbox" id="g-battery"><span></span></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="toggle-row">
+        <div><h3>Timer sound</h3><span class="sub" style="margin:0">Chime when a timer or Pomodoro phase ends. Start one from the clock icon in the expanded island.</span></div>
+        <label class="switch"><input type="checkbox" id="g-sound"><span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Hotkeys ───────────── -->
+  <section id="tab-hotkeys">
+    <h2>Hotkeys</h2>
+    <p class="sub">Ways to control the island.</p>
+    <div class="card">
+      <table>
+        <tr><td>Show or hide the island</td><td><span class="kbd">Alt</span> + <span class="kbd">`</span></td></tr>
+        <tr><td>Expand</td><td>Hover over the island</td></tr>
+        <tr><td>Move</td><td>Drag the island</td></tr>
+        <tr><td>Open settings</td><td>Right-click the island, or use the tray icon</td></tr>
+        <tr><td>Show / hide from tray</td><td>Left-click the tray icon</td></tr>
+        <tr><td>Dismiss a notification</td><td>Click it</td></tr>
+        <tr><td>Start a timer / Pomodoro</td><td>Clock icon in the expanded island</td></tr>
+        <tr><td>Refresh weather</td><td>Click the weather row</td></tr>
+      </table>
+      <p class="sub" style="margin:0">If <span class="kbd">Alt</span> + <span class="kbd">`</span> does nothing, another app has already claimed it.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const $ = (id) => document.getElementById(id);
+
+let cfg = null;
+
+// ───────────── Tabs ─────────────
+document.querySelectorAll("nav button").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === "tab-" + b.dataset.tab));
+    if (b.dataset.tab === "games") loadProcesses();
+  })
+);
+
+// External links open in the default browser
+document.querySelectorAll("a[data-href]").forEach((a) =>
+  a.addEventListener("click", () => {
+    const url = a.dataset.href;
+    const opener = window.__TAURI__.opener;
+    (opener ? opener.openUrl(url) : invoke("plugin:opener|open_url", { url })).catch(console.error);
+  })
+);
+
+function flash(id) { const el = $(id); el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1500); }
+
+async function save(changes) {
+  cfg = await invoke("save_config", { input: { ...cfg, ...changes } });
+  return cfg;
+}
+
+// ───────────── Spotify ─────────────
+function setSpotifyStatus(connected, error) {
+  const s = $("sp-status");
+  s.textContent = connected ? "Connected" : "Not connected";
+  s.className = "status " + (connected ? "ok" : "");
+  $("sp-connect").hidden = connected;
+  $("sp-disconnect").hidden = !connected;
+  $("sp-error").textContent = error || "";
+}
+
+$("sp-copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("sp-redirect").value).catch(() => {});
+  $("sp-copy").textContent = "Copied";
+  setTimeout(() => ($("sp-copy").textContent = "Copy"), 1200);
+});
+$("sp-save").addEventListener("click", async () => {
+  try { await save({ spotify_client_id: $("sp-client").value }); flash("sp-saved"); }
+  catch (e) { $("sp-error").textContent = String(e); }
+});
+$("sp-connect").addEventListener("click", async () => {
+  const btn = $("sp-connect");
+  $("sp-error").textContent = "";
+  // Save first in case the ID was typed but not saved
+  if ($("sp-client").value.trim() !== cfg.spotify_client_id) await save({ spotify_client_id: $("sp-client").value });
+  btn.disabled = true;
+  btn.textContent = "Waiting for browser…";
+  try {
+    await invoke("spotify_connect");
+    setSpotifyStatus(true);
+  } catch (e) {
+    setSpotifyStatus(false, String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Connect Spotify";
+  }
+});
+$("sp-disconnect").addEventListener("click", () => invoke("spotify_disconnect"));
+listen("spotify-status", (e) => setSpotifyStatus(e.payload.connected, e.payload.error));
+
+// ───────────── Discord ─────────────
+function setDiscordStatus(d) {
+  const map = {
+    connected: ["ok", d.user ? `Connected as ${d.user}` : "Connected"],
+    authorizing: ["warn", "Waiting for approval in Discord"],
+    offline: ["bad", "Discord isn't running"],
+    not_configured: ["", "Not set up"],
+    error: ["bad", "Error"],
+    starting: ["warn", "Connecting…"],
+  };
+  const [cls, text] = map[d.state] || ["", d.state];
+  $("dc-status").className = "status " + cls;
+  $("dc-status").textContent = text;
+  $("dc-error").textContent = d.state === "error" ? d.error || "" : "";
+}
+$("dc-show").addEventListener("click", () => {
+  const i = $("dc-secret");
+  i.type = i.type === "password" ? "text" : "password";
+  $("dc-show").textContent = i.type === "password" ? "Show" : "Hide";
+});
+$("dc-save").addEventListener("click", async () => {
+  try {
+    await save({ discord_client_id: $("dc-client").value, discord_client_secret: $("dc-secret").value });
+    flash("dc-saved");
+  } catch (e) { $("dc-error").textContent = String(e); }
+});
+$("dc-reconnect").addEventListener("click", () => invoke("discord_reconnect", { forget: false }));
+$("dc-reauth").addEventListener("click", () => invoke("discord_reconnect", { forget: true }));
+listen("discord-status", (e) => setDiscordStatus(e.payload));
+
+// ───────────── Games ─────────────
+function renderGames() {
+  $("game-chips").innerHTML = "";
+  for (const g of cfg.games) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = g;
+    const x = document.createElement("button");
+    x.textContent = "×";
+    x.title = "Remove";
+    x.onclick = async () => { await save({ games: cfg.games.filter((y) => y !== g) }); renderGames(); renderProcesses(); };
+    chip.appendChild(x);
+    $("game-chips").appendChild(chip);
+  }
+}
+async function addGame(name) {
+  name = name.trim();
+  if (!name) return;
+  if (!/\.exe$/i.test(name)) name += ".exe";
+  if (cfg.games.some((g) => g.toLowerCase() === name.toLowerCase())) return;
+  await save({ games: [...cfg.games, name] });
+  renderGames(); renderProcesses();
+}
+$("game-add-btn").addEventListener("click", () => { addGame($("game-add").value); $("game-add").value = ""; });
+$("game-add").addEventListener("keydown", (e) => { if (e.key === "Enter") $("game-add-btn").click(); });
+
+let processes = [];
+async function loadProcesses() {
+  processes = await invoke("list_processes").catch(() => []);
+  renderProcesses();
+}
+function renderProcesses() {
+  const f = $("proc-filter").value.toLowerCase();
+  const list = $("proc-list");
+  list.innerHTML = "";
+  const watched = new Set(cfg.games.map((g) => g.toLowerCase()));
+  for (const p of processes.filter((p) => p.toLowerCase().includes(f))) {
+    const row = document.createElement("div");
+    const isAdded = watched.has(p.toLowerCase());
+    row.className = isAdded ? "added" : "";
+    row.innerHTML = `<b></b><span>${isAdded ? "watching" : "add"}</span>`;
+    row.firstChild.textContent = p;
+    row.onclick = () => !isAdded && addGame(p);
+    list.appendChild(row);
+  }
+}
+$("proc-filter").addEventListener("input", renderProcesses);
+$("proc-refresh").addEventListener("click", loadProcesses);
+
+// ───────────── Position ─────────────
+$("pos-lock").addEventListener("change", (e) => save({ locked: e.target.checked }));
+let offsetTimer;
+$("pos-offset").addEventListener("input", (e) => {
+  const v = +e.target.value;
+  $("pos-offset-val").textContent = v + " px";
+  clearTimeout(offsetTimer);
+  offsetTimer = setTimeout(() => invoke("set_top_offset", { offset: v }), 40);
+});
+$("pos-centre").addEventListener("click", () => invoke("centre_island"));
+$("pos-hide").addEventListener("click", () => invoke("hide_island"));
+
+// ───────────── Weather ─────────────
+const W_EMOJI = { clear: "☀️", "clear-night": "🌙", partly: "⛅", "partly-night": "☁️", cloudy: "☁️", fog: "🌫️", drizzle: "🌦️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
+function setSeg(id, value) {
+  document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === value));
+}
+function renderWeatherSettings() {
+  $("w-enabled").checked = cfg.weather_enabled;
+  setSeg("w-units", cfg.weather_units);
+  setSeg("w-mode", cfg.location_mode);
+  $("w-auto-help").hidden = cfg.location_mode !== "auto";
+  $("w-manual").hidden = cfg.location_mode !== "manual";
+}
+function renderWeatherStatus(w) {
+  const src = { windows: "Windows Location Services", ip: "Approximate (from IP address)", manual: "Chosen city" };
+  if (!cfg?.weather_enabled) {
+    $("w-loc-icon").textContent = "📍"; $("w-loc-name").textContent = "Weather is off";
+    $("w-loc-source").textContent = ""; $("w-loc-note").textContent = ""; return;
+  }
+  if (!w) { $("w-loc-name").textContent = "Finding your location…"; return; }
+  if (w.error) {
+    $("w-loc-icon").textContent = "⚠️"; $("w-loc-name").textContent = "Couldn't get the weather";
+    $("w-loc-source").textContent = ""; $("w-loc-note").textContent = w.error; return;
+  }
+  $("w-loc-icon").textContent = W_EMOJI[w.icon] ?? "☁️";
+  $("w-loc-name").textContent = `${w.location.place.name} · ${Math.round(w.temp)}${w.unit} ${w.condition}`;
+  $("w-loc-source").textContent = `Using: ${src[w.location.source] ?? w.location.source}`;
+  $("w-loc-note").textContent = w.location.note ? `Windows location wasn't available: ${w.location.note}` : "";
+}
+$("w-enabled").addEventListener("change", async (e) => { await save({ weather_enabled: e.target.checked }); renderWeatherSettings(); renderWeatherStatus(null); });
+document.querySelectorAll("#w-units button").forEach((b) => b.addEventListener("click", async () => { await save({ weather_units: b.dataset.v }); renderWeatherSettings(); }));
+document.querySelectorAll("#w-mode button").forEach((b) => b.addEventListener("click", async () => {
+  await save({ location_mode: b.dataset.v });
+  renderWeatherSettings();
+  if (b.dataset.v === "manual" && !cfg.manual_location) $("w-search").focus();
+}));
+$("w-refresh").addEventListener("click", () => { $("w-loc-name").textContent = "Refreshing…"; invoke("weather_refresh", { relocate: true }); });
+$("w-open-loc").addEventListener("click", () => invoke("open_location_settings").catch(console.error));
+
+let searchTimer;
+$("w-search").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value;
+  searchTimer = setTimeout(async () => {
+    const list = $("w-results");
+    const places = await invoke("search_places", { query: q }).catch(() => []);
+    list.hidden = !places.length;
+    list.innerHTML = "";
+    for (const p of places) {
+      const row = document.createElement("div");
+      row.textContent = p.name;
+      row.onclick = async () => {
+        await save({ manual_location: p, location_mode: "manual" });
+        list.hidden = true; $("w-search").value = "";
+        $("w-loc-name").textContent = "Loading " + p.name + "…";
+      };
+      list.appendChild(row);
+    }
+  }, 300);
+});
+listen("weather", (e) => renderWeatherStatus(e.payload));
+
+// ───────────── General ─────────────
+for (const [id, key] of [["g-system-media", "system_media"], ["g-quiet", "quiet_while_gaming"], ["g-battery", "battery_alerts"], ["g-sound", "timer_sound"]]) {
+  $(id).addEventListener("change", (e) => save({ [key]: e.target.checked }));
+}
+
+// ───────────── Boot ─────────────
+(async () => {
+  cfg = await invoke("get_config");
+  const status = await invoke("get_status");
+  $("sp-client").value = cfg.spotify_client_id;
+  $("sp-redirect").value = status.redirect_uri;
+  $("dc-client").value = cfg.discord_client_id;
+  $("dc-secret").value = cfg.discord_client_secret;
+  $("pos-lock").checked = cfg.locked;
+  $("pos-offset").value = cfg.top_offset;
+  $("pos-offset-val").textContent = cfg.top_offset + " px";
+  setSpotifyStatus(status.spotify_connected);
+  setDiscordStatus(status.discord);
+  renderGames();
+  renderWeatherSettings();
+  renderWeatherStatus(status.weather);
+  $("g-system-media").checked = cfg.system_media;
+  $("g-quiet").checked = cfg.quiet_while_gaming;
+  $("g-battery").checked = cfg.battery_alerts;
+  $("g-sound").checked = cfg.timer_sound;
+})();
+</script>
+</body>
+</html>
